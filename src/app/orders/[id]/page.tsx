@@ -1,7 +1,11 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getOrderApprovalGate, getOrderProofsWithUrls } from "@/lib/proofs";
 import PrintButton from "./PrintButton";
+import ProofReview from "./ProofReview";
 
 type Item = {
   id: string;
@@ -25,13 +29,26 @@ async function Receipt({
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) redirect(`/login?next=/orders/${id}`);
 
-  // Row level security: a customer can only read their own order.
-  const { data: order } = await supabase
-    .from("orders")
-    .select("*, order_items(*)")
-    .eq("id", id)
-    .single();
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", auth.user.id)
+    .maybeSingle();
+  const isAdmin = profile?.role === "admin";
+
+  // Customers only read their own orders via RLS; admins can inspect any order.
+  const admin = createAdminClient();
+  const orderQuery = isAdmin
+    ? admin.from("orders").select("*, order_items(*)").eq("id", id).maybeSingle()
+    : supabase.from("orders").select("*, order_items(*)").eq("id", id).maybeSingle();
+
+  const { data: order } = await orderQuery;
   if (!order) notFound();
+
+  const [proofs, gate] = await Promise.all([
+    getOrderProofsWithUrls(admin, order.id),
+    getOrderApprovalGate(admin, order.id),
+  ]);
 
   const money = (n: number | string) =>
     new Intl.NumberFormat("en-GB", { style: "currency", currency: order.currency }).format(Number(n));
@@ -43,6 +60,17 @@ async function Receipt({
 
   return (
     <article className="mx-auto max-w-2xl p-6 print:p-0">
+      <div className="mb-4 flex items-center justify-between text-sm print:hidden">
+        <Link href="/dashboard" className="text-neutral-500 hover:text-neutral-900">
+          ← Back to dashboard
+        </Link>
+        {isAdmin && (
+          <Link href="/admin" className="text-orange-600 hover:underline">
+            Admin console →
+          </Link>
+        )}
+      </div>
+
       {paid && (
         <p className="mb-4 rounded bg-green-100 p-3 text-green-900 print:hidden">
           {isPaid
@@ -55,7 +83,8 @@ async function Receipt({
         {isPaid ? "Receipt" : "Order"} {order.order_number}
       </h1>
       <p className="text-sm opacity-70">
-        Invoice {order.invoice_number} · {new Date(order.created_at).toLocaleDateString("en-GB")} · Status: {order.status}
+        Invoice {order.invoice_number} · {new Date(order.created_at).toLocaleDateString("en-GB")} · Status:{" "}
+        <span className="font-semibold uppercase">{order.status}</span>
       </p>
 
       <table className="mt-6 w-full text-left text-sm">
@@ -102,6 +131,13 @@ async function Receipt({
       <div className="mt-6 print:hidden">
         <PrintButton />
       </div>
+
+      <ProofReview
+        orderId={order.id}
+        proofs={proofs}
+        gate={gate}
+        canRespond={order.user_id === auth.user.id}
+      />
     </article>
   );
 }

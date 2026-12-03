@@ -1,10 +1,82 @@
+import Link from "next/link";
 import { requireUser } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 import FadeIn from "@/components/FadeIn";
 
-export default async function Dashboard() {
-  const { user, profile } = await requireUser("/dashboard");
+type OrderSummary = {
+  id: string;
+  order_number: string;
+  status: string;
+  currency: string;
+  total: number | string;
+  paid_at: string | null;
+  created_at: string;
+  order_items: Array<{
+    quantity: number;
+    config: { name?: string; w?: number; h?: number; material?: string } | null;
+  }>;
+};
 
-  const cards = ["Order history", "Saved designs", "Active proofs", "Receipts"];
+type ProofMini = {
+  id: string;
+  order_id: string;
+  version: number;
+  status: string;
+};
+
+type SavedDesign = {
+  id: string;
+  name: string;
+  is_approved: boolean;
+  created_at: string;
+  templates: {
+    products: { slug: string; name: string } | null;
+  } | null;
+};
+
+export default async function Dashboard() {
+  const { supabase, user, profile } = await requireUser("/dashboard");
+
+  const [{ data: orderRows }, { data: designRows }] = await Promise.all([
+    supabase
+      .from("orders")
+      .select("id, order_number, status, currency, total, paid_at, created_at, order_items(quantity, config)")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("designs")
+      .select("id, name, is_approved, created_at, templates(products(slug, name))")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false }),
+  ]);
+
+  const orders = (orderRows ?? []) as unknown as OrderSummary[];
+  const designs = (designRows ?? []) as unknown as SavedDesign[];
+
+  const orderIds = orders.map((o) => o.id);
+  const proofsByOrder = new Map<string, ProofMini[]>();
+  if (orderIds.length > 0) {
+    const admin = createAdminClient();
+    const { data: proofRows } = await admin
+      .from("proofs")
+      .select("id, order_id, version, status")
+      .in("order_id", orderIds)
+      .order("version", { ascending: false });
+    for (const p of (proofRows ?? []) as ProofMini[]) {
+      const list = proofsByOrder.get(p.order_id) ?? [];
+      list.push(p);
+      proofsByOrder.set(p.order_id, list);
+    }
+  }
+
+  const activeProofOrders = orders.filter((o) =>
+    proofsByOrder
+      .get(o.id)
+      ?.some((p) => p.status === "pending" || p.status === "changes_requested")
+  );
+
+  const formatMoney = (currency: string, val: number | string) =>
+    new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(Number(val));
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
@@ -18,15 +90,130 @@ export default async function Dashboard() {
         </p>
       </FadeIn>
 
-      <div className="mt-8 grid gap-4 sm:grid-cols-2">
-        {cards.map((c, i) => (
-          <FadeIn key={c} delay={0.1 + i * 0.05}>
-            <div className="rounded-lg border border-border bg-surface p-6">
-              <h2 className="font-display text-lg font-semibold">{c}</h2>
-              <p className="mt-2 text-sm text-muted">Coming in a later phase.</p>
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        <section className="rounded-lg border border-border bg-surface p-6">
+          <h2 className="font-display text-lg font-semibold">Active proofs</h2>
+          {activeProofOrders.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">No proofs awaiting your review right now.</p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {activeProofOrders.map((o) => {
+                const latest = proofsByOrder.get(o.id)![0];
+                return (
+                  <li
+                    key={o.id}
+                    className="flex items-center justify-between gap-3 rounded border border-orange-300 bg-orange-50/50 p-3 text-sm"
+                  >
+                    <div>
+                      <p className="font-semibold">
+                        {o.order_number} · Proof v{latest.version}
+                      </p>
+                      <p className="text-xs uppercase text-muted">{latest.status.replace("_", " ")}</p>
+                    </div>
+                    <Link
+                      href={`/orders/${o.id}`}
+                      className="rounded bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg hover:opacity-90"
+                    >
+                      Review proof →
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section className="rounded-lg border border-border bg-surface p-6">
+          <h2 className="font-display text-lg font-semibold">Saved designs</h2>
+          {designs.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">
+              No saved designs yet. Open any product to design and save artwork.
+            </p>
+          ) : (
+            <ul className="mt-4 divide-y divide-border text-sm">
+              {designs.map((d) => {
+                const prod = d.templates?.products;
+                return (
+                  <li key={d.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div>
+                      <p className="font-medium">
+                        {d.name}{" "}
+                        {d.is_approved && (
+                          <span className="ml-1 rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-900">
+                            Approved
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-xs text-muted">
+                        {prod?.name ?? "Custom product"} ·{" "}
+                        {new Date(d.created_at).toLocaleDateString("en-GB")}
+                      </p>
+                    </div>
+                    {prod?.slug && (
+                      <Link
+                        href={`/designer/${prod.slug}`}
+                        className="text-xs font-medium text-accent hover:underline"
+                      >
+                        Open designer →
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section className="rounded-lg border border-border bg-surface p-6 lg:col-span-2">
+          <h2 className="font-display text-lg font-semibold">Order history &amp; receipts</h2>
+          {orders.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">You haven&apos;t placed any orders yet.</p>
+          ) : (
+            <div className="mt-4 divide-y divide-border text-sm">
+              {orders.map((o) => {
+                const latestProof = proofsByOrder.get(o.id)?.[0] ?? null;
+                return (
+                  <div
+                    key={o.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  >
+                    <div>
+                      <p className="font-semibold">
+                        {o.order_number}{" "}
+                        <span className="ml-1 rounded border border-border bg-background px-2 py-0.5 text-xs font-medium uppercase">
+                          {o.status}
+                        </span>
+                        {latestProof && (
+                          <span className="ml-2 text-xs font-normal text-muted">
+                            Proof v{latestProof.version} ({latestProof.status.replace("_", " ")})
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-xs text-muted">
+                        {new Date(o.created_at).toLocaleDateString("en-GB")} ·{" "}
+                        {o.order_items
+                          ?.map(
+                            (it) =>
+                              `${it.config?.name ?? "Item"} (${it.config?.w}x${it.config?.h} mm, qty ${it.quantity})`
+                          )
+                          .join(", ")}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <span className="font-semibold">{formatMoney(o.currency, o.total)}</span>
+                      <Link
+                        href={`/orders/${o.id}`}
+                        className="text-xs font-medium text-accent hover:underline"
+                      >
+                        {o.paid_at ? "Receipt & proof →" : "View order →"}
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          </FadeIn>
-        ))}
+          )}
+        </section>
       </div>
     </main>
   );
