@@ -1,3 +1,4 @@
 {
-    "liveServer.settings.multiRootWorkspaceName": "print-platform"
+    "liveServer.settings.multiRootWorkspaceName": "print-platform",
+    "css.lint.unknownAtRules": "ignore"
 }
