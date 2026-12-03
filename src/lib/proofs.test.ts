@@ -65,8 +65,8 @@ describe("proofs", () => {
         ],
       },
     });
-    expect(svg).toContain("ORD-1001 · PROOF v2");
-    expect(svg).toContain("Hello &amp; Co");
+    expect(svg).toContain("<path ");
+    expect(svg).not.toContain("<text");
 
     const png = await renderProofPng({
       orderNumber: "ORD-1001",
@@ -78,6 +78,7 @@ describe("proofs", () => {
       quantity: 1,
     });
     expect(png.subarray(0, 4).toString("hex")).toBe("89504e47");
+    expect(png.length).toBeGreaterThan(2000);
   });
 
   it("enforces the approval gate strictly", async () => {

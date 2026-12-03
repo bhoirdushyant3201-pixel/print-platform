@@ -3,6 +3,7 @@ import sharp from "sharp";
 import type { CanvasDoc, DesignObject } from "./designer";
 import { PT_TO_MM } from "./fitText";
 import { sendEmail } from "./email";
+import { renderMultilineTextPaths, renderTextPath } from "./svgText";
 
 export type ProofStatus = "pending" | "approved" | "changes_requested" | "superseded";
 export type ApprovalAction = "approved" | "changes_requested";
@@ -56,37 +57,30 @@ function safeColor(c: string): string {
   return /^#[0-9a-f]{6}$/i.test(c) ? c : "#111111";
 }
 
-function safeFontFamily(f: string): string {
-  if (/georgia/i.test(f)) return "Georgia, serif";
-  if (/courier/i.test(f)) return "Courier New, monospace";
-  if (/impact/i.test(f)) return "Impact, sans-serif";
-  return "Arial, Helvetica, sans-serif";
-}
-
 function renderObjectSvg(o: DesignObject, toPx: (mm: number) => number, ox: number, oy: number): string {
   const x = ox + toPx(o.x);
   const y = oy + toPx(o.y);
   const w = toPx(o.w);
   const h = toPx(o.h);
   const rot = Number.isFinite(o.rotation) ? o.rotation : 0;
-  const transform = rot !== 0 ? ` transform="rotate(${rot.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)})"` : "";
 
   if (o.type === "image") {
     if (!o.src.startsWith("data:image/")) return "";
+    const transform = rot !== 0 ? ` transform="rotate(${rot.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)})"` : "";
     return `<image href="${escapeXml(o.src)}" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" preserveAspectRatio="none"${transform} />`;
   }
 
   const fontSizePx = Math.max(8, toPx(o.fontSize * PT_TO_MM));
   const lines = (o.text || "").split(/\r?\n/);
-  const lineH = fontSizePx * 1.2;
-  const tspans = lines
-    .map(
-      (line, idx) =>
-        `<tspan x="${x.toFixed(2)}" dy="${idx === 0 ? (fontSizePx * 0.88).toFixed(2) : lineH.toFixed(2)}">${escapeXml(line)}</tspan>`
-    )
-    .join("");
-
-  return `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-family="${escapeXml(safeFontFamily(o.fontFamily))}" font-size="${fontSizePx.toFixed(2)}" fill="${safeColor(o.fill)}"${transform}>${tspans}</text>`;
+  return renderMultilineTextPaths({
+    lines,
+    x,
+    y,
+    fontSize: fontSizePx,
+    lineHeight: fontSizePx * 1.2,
+    fill: safeColor(o.fill),
+    rotation: rot,
+  });
 }
 
 export type ProofRenderInput = {
@@ -136,10 +130,24 @@ export function buildProofSvg(input: ProofRenderInput): string {
 
   const artworkSvg = input.canvas?.objects?.length
     ? input.canvas.objects.map((o) => renderObjectSvg(o, toPx, trimX, trimY)).join("\n      ")
-    : `
-      <text x="${(trimX + trimPxW / 2).toFixed(2)}" y="${(trimY + trimPxH / 2 - 12).toFixed(2)}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#1c1917">${escapeXml(input.productName)}</text>
-      <text x="${(trimX + trimPxW / 2).toFixed(2)}" y="${(trimY + trimPxH / 2 + 16).toFixed(2)}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#57534e">${escapeXml(`${input.widthMm}x${input.heightMm} mm · ${input.material} · Qty ${input.quantity}`)}</text>
-    `;
+    : [
+        renderTextPath({
+          text: input.productName,
+          x: trimX + trimPxW / 2,
+          y: trimY + trimPxH / 2 - 12,
+          fontSize: 22,
+          fill: "#1c1917",
+          anchor: "middle",
+        }),
+        renderTextPath({
+          text: `${input.widthMm}x${input.heightMm} mm · ${input.material} · Qty ${input.quantity}`,
+          x: trimX + trimPxW / 2,
+          y: trimY + trimPxH / 2 + 16,
+          fontSize: 14,
+          fill: "#57534e",
+          anchor: "middle",
+        }),
+      ].join("\n      ");
 
   const specLine = `${input.productName} · ${input.widthMm}×${input.heightMm} mm · ${input.material} · Qty ${input.quantity} · ${bleedMm} mm bleed`;
 
@@ -147,9 +155,28 @@ export function buildProofSvg(input: ProofRenderInput): string {
   <rect width="${sheetW}" height="${sheetH}" fill="#f5f5f4" />
   <rect x="0" y="0" width="${sheetW}" height="${headerH}" fill="#1c1917" />
   <rect x="32" y="24" width="12" height="40" fill="#ea580c" />
-  <text x="56" y="42" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#ffffff">${escapeXml(input.orderNumber)} · PROOF v${input.version}</text>
-  <text x="56" y="66" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#d6d3d1">${escapeXml(specLine)}</text>
-  <text x="${sheetW - 32}" y="48" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#fb923c">CUSTOMER PROOF PREVIEW</text>
+  ${renderTextPath({
+    text: `${input.orderNumber} · PROOF v${input.version}`,
+    x: 56,
+    y: 42,
+    fontSize: 20,
+    fill: "#ffffff",
+  })}
+  ${renderTextPath({
+    text: specLine,
+    x: 56,
+    y: 66,
+    fontSize: 13,
+    fill: "#d6d3d1",
+  })}
+  ${renderTextPath({
+    text: "CUSTOMER PROOF PREVIEW",
+    x: sheetW - 32,
+    y: 48,
+    fontSize: 12,
+    fill: "#fb923c",
+    anchor: "end",
+  })}
 
   <rect x="${bleedX.toFixed(2)}" y="${bleedY.toFixed(2)}" width="${boxW.toFixed(2)}" height="${boxH.toFixed(2)}" fill="#ffffff" />
   ${artworkSvg}
@@ -158,7 +185,13 @@ export function buildProofSvg(input: ProofRenderInput): string {
   <rect x="${safeX.toFixed(2)}" y="${safeY.toFixed(2)}" width="${safeW.toFixed(2)}" height="${safeH.toFixed(2)}" fill="none" stroke="#16a34a" stroke-width="1.25" stroke-dasharray="5 4" />
 
   <rect x="0" y="${sheetH - footerH}" width="${sheetW}" height="${footerH}" fill="#e7e5e4" />
-  <text x="32" y="${sheetH - 19}" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#44403c">Red dashed: bleed · Solid black: trim · Green dashed: safe area · Print-ready files unlock only after approval.</text>
+  ${renderTextPath({
+    text: "Red dashed: bleed · Solid black: trim · Green dashed: safe area · Print-ready files unlock only after approval.",
+    x: 32,
+    y: sheetH - 19,
+    fontSize: 12,
+    fill: "#44403c",
+  })}
 </svg>`;
 }
 
