@@ -2,6 +2,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { calcPrice, type Pricing, type Tier } from "@/lib/pricing";
 
 const gbp = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
@@ -9,6 +11,8 @@ const gbp = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" 
 export default function Calculator({ pricing, tiers }: { pricing: Pricing; tiers: Tier[] }) {
   const s = pricing.param_schema ?? {};
   const materials = Object.keys(pricing.material_multipliers);
+  const pathname = usePathname();
+  const designerHref = pathname.replace("/products/", "/designer/");
 
   const [w, setW] = useState(String(s.width_mm?.min ?? 100));
   const [h, setH] = useState(String(s.height_mm?.min ?? 100));
@@ -90,13 +94,12 @@ export default function Calculator({ pricing, tiers }: { pricing: Pricing; tiers
         ) : (
           <p className="text-sm text-red-600">{result.error}</p>
         )}
-        <button
-          disabled
-          className="mt-6 w-full cursor-not-allowed rounded-md bg-neutral-300 px-4 py-3 text-sm font-medium text-neutral-600"
-          title="Designer arrives in Phase 3"
+        <Link
+          href={designerHref}
+          className="mt-6 block w-full rounded-md bg-orange-600 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-orange-700"
         >
-          Design &amp; order (coming soon)
-        </button>
+          Design &amp; order
+        </Link>
       </div>
     </div>
   );
