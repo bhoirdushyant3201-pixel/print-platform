@@ -6,11 +6,12 @@ type Num = number | string;
 
 export type Range = { min: number; max: number };
 
-// Adjust the keys here if your products.param_schema uses different names.
+// Matches products.param_schema in the database. Extra keys (csv_merge etc.) are allowed and ignored here.
 export type ParamSchema = {
-  width?: Range;    // mm
-  height?: Range;   // mm
-  quantity?: Range; // units
+  width_mm?: Range;
+  height_mm?: Range;
+  quantity?: Range;
+  [key: string]: unknown;
 };
 
 export type Pricing = {
@@ -38,16 +39,18 @@ export function round2(n: number): number {
 }
 
 function checkRange(name: string, value: number, r?: Range) {
-  if (!r) return;
+  if (!r || typeof r.min !== "number" || typeof r.max !== "number") return;
   if (value < r.min || value > r.max) {
     throw new Error(`${name} must be between ${r.min} and ${r.max}`);
   }
 }
 
+const LABELS: Record<string, string> = { w: "Width", h: "Height", qty: "Quantity" };
+
 export function validateInput(p: Pricing, i: PriceInput) {
   for (const [k, v] of Object.entries({ w: i.w, h: i.h, qty: i.qty })) {
     if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {
-      throw new Error(`Invalid ${k}`);
+      throw new Error(`Enter a valid ${LABELS[k].toLowerCase()}`);
     }
   }
   if (!Number.isInteger(i.qty)) throw new Error("Quantity must be a whole number");
@@ -55,8 +58,8 @@ export function validateInput(p: Pricing, i: PriceInput) {
     throw new Error("Invalid material");
   }
   const s = p.param_schema ?? undefined;
-  checkRange("Width", i.w, s?.width);
-  checkRange("Height", i.h, s?.height);
+  checkRange("Width (mm)", i.w, s?.width_mm);
+  checkRange("Height (mm)", i.h, s?.height_mm);
   checkRange("Quantity", i.qty, s?.quantity);
 }
 
@@ -65,8 +68,7 @@ export function calcPrice(p: Pricing, tiers: Tier[], i: PriceInput): PriceResult
 
   const area = (i.w * i.h) / 100; // cm²
   const mult = p.material_multipliers[i.material];
-  const unit = (Number(p.base_price) + area * Number(p.price_per_cm2)) * mult;
-
+const unit = round2((Number(p.base_price) + area * Number(p.price_per_cm2)) * mult);
   const disc = Math.max(
     0,
     ...tiers.filter((t) => t.min_qty <= i.qty).map((t) => Number(t.discount_pct))

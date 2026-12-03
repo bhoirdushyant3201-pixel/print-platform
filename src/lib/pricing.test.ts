@@ -1,4 +1,4 @@
-// src/lib/pricing.test.ts
+// src/lib/pricing.test.ts  (REPLACES the earlier version)
 import { describe, it, expect } from "vitest";
 import { calcPrice, type Pricing, type Tier } from "./pricing";
 
@@ -8,9 +8,10 @@ const pricing: Pricing = {
   vat_rate: 20,
   material_multipliers: { vinyl: 1, acrylic: 1.5 },
   param_schema: {
-    width: { min: 10, max: 1000 },
-    height: { min: 10, max: 1000 },
+    width_mm: { min: 10, max: 1000 },
+    height_mm: { min: 10, max: 1000 },
     quantity: { min: 1, max: 10000 },
+    csv_merge: true, // extra keys must be tolerated
   },
 };
 
