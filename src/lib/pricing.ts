@@ -20,6 +20,7 @@ export type Pricing = {
   vat_rate: Num; // percent, e.g. 20
   material_multipliers: Record<string, number>;
   param_schema?: ParamSchema | null;
+    currency?: string;
 };
 
 export type Tier = { min_qty: number; discount_pct: Num };
@@ -28,10 +29,13 @@ export type PriceInput = { w: number; h: number; material: string; qty: number }
 
 export type PriceResult = {
   unit: number;
+  unitExact: number;
   discountPct: number;
+  discountAmount: number;
   total: number;
   vat: number;
   net: number;
+  currency: string;
 };
 
 export function round2(n: number): number {
@@ -68,21 +72,26 @@ export function calcPrice(p: Pricing, tiers: Tier[], i: PriceInput): PriceResult
 
   const area = (i.w * i.h) / 100; // cm²
   const mult = p.material_multipliers[i.material];
-const unit = round2((Number(p.base_price) + area * Number(p.price_per_cm2)) * mult);
+  const unitExact = (Number(p.base_price) + area * Number(p.price_per_cm2)) * mult;
+  const unit = round2(unitExact);
   const disc = Math.max(
     0,
     ...tiers.filter((t) => t.min_qty <= i.qty).map((t) => Number(t.discount_pct))
   );
 
-  const total = round2(unit * i.qty * (1 - disc / 100));
+    const total = round2(unitExact * i.qty * (1 - disc / 100));
   const vatRate = Number(p.vat_rate);
   const vat = round2(total - total / (1 + vatRate / 100));
 
+  const gross = round2(unitExact * i.qty);
   return {
-    unit: round2(unit),
+    unit,
+    unitExact,
     discountPct: disc,
+    discountAmount: round2(gross - total),
     total,
     vat,
     net: round2(total - vat),
+    currency: p.currency ?? "GBP",
   };
 }

@@ -35,7 +35,7 @@ export async function POST(req: Request) {
 
   try {
     const result = calcPrice(bundle.pricing, bundle.tiers, input);
-    return NextResponse.json({ slug, currency: "GBP", ...result });
+    return NextResponse.json({ slug, ...result });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 400 });
   }
