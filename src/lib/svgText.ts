@@ -1,14 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
-import opentype from "opentype.js";
+import { parse, type Font } from "opentype.js";
 
-let cachedFont: opentype.Font | null = null;
+let cachedFont: Font | null = null;
 
-function getFont(): opentype.Font {
+function getFont(): Font {
   if (cachedFont) return cachedFont;
   const fontPath = path.join(process.cwd(), "src", "lib", "fonts", "Geist-Regular.ttf");
   const buf = fs.readFileSync(fontPath);
-  cachedFont = opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  cachedFont = parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
   return cachedFont;
 }
 
@@ -27,9 +27,15 @@ export function renderTextPath(opts: {
   if (opts.anchor === "middle") drawX -= width / 2;
   else if (opts.anchor === "end") drawX -= width;
 
-  const d = font.getPath(opts.text, drawX, opts.y, opts.fontSize).toPathData(2);
-  if (!d) return "";
-  return `<path d="${d}" fill="${opts.fill}" />`;
+  const paths = font
+    .getPaths(opts.text, drawX, opts.y, opts.fontSize)
+    .map((p) => p.toPathData(2))
+    .filter(Boolean)
+    .map((d) => `<path d="${d}" />`)
+    .join("");
+
+  if (!paths) return "";
+  return `<g fill="${opts.fill}">${paths}</g>`;
 }
 
 export function renderMultilineTextPaths(opts: {
