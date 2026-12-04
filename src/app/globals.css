@@ -29,3 +29,21 @@ body {
 
 html, body { max-width: 100%; overflow-x: hidden; }
 img, svg, canvas, table { max-width: 100%; }
+html { scroll-behavior: smooth; }
+
+a, button, select, input[type="file"] {
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease,
+              opacity .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+button:not(:disabled):active, a[class*="bg-"]:active { transform: scale(0.98); }
+
+:focus-visible {
+  outline: 2px solid #ea580c;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

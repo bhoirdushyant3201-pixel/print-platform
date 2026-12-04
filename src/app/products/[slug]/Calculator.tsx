@@ -45,14 +45,17 @@ export default function Calculator({
     }
   }, [pricing, tiers, w, h, material, qty]);
 
+  // Orientation is derived from the dimensions: wider than tall = landscape.
+  const orientation = Number(w) >= Number(h) ? "Landscape" : "Portrait";
+
   const field =
     "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-neutral-900";
   const label =
     "mb-1 block text-xs font-medium uppercase tracking-wide text-neutral-500";
 
   return (
-    <div className="grid gap-6 md:grid-cols-2">
-      <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-2">
+      <div className="grid min-w-0 gap-4">
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className={label}>
@@ -79,6 +82,24 @@ export default function Calculator({
             />
           </div>
         </div>
+
+        {/* Orientation: swaps width and height. Validation still applies. */}
+        <div className="flex items-center justify-between rounded-md border border-neutral-200 px-3 py-2 text-sm">
+          <span className="text-neutral-600">
+            Orientation: <strong className="text-neutral-900">{orientation}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setW(h);
+              setH(w);
+            }}
+            className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs font-medium hover:bg-neutral-100"
+          >
+            Rotate 90°
+          </button>
+        </div>
+
         <div>
           <label className={label}>Material</label>
           <select
@@ -119,11 +140,14 @@ export default function Calculator({
         )}
       </div>
 
-      <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-6">
+      <div className="min-w-0 rounded-xl border border-neutral-200 bg-neutral-50 p-6">
         {result.ok ? (
           <dl className="grid gap-3 text-sm">
-            <Row k="Unit price" v={gbp.format(result.r.unit)} />
+            <Row k="Unit price (before discount)" v={gbp.format(result.r.unit)} />
             <Row k="Volume discount" v={`${result.r.discountPct}%`} />
+            {result.r.discountPct > 0 && (
+              <Row k="You save" v={gbp.format(result.r.discountAmount)} />
+            )}
             <Row k="Net" v={gbp.format(result.r.net)} />
             <Row
               k={`VAT (${Number(pricing.vat_rate)}%)`}
@@ -139,6 +163,7 @@ export default function Calculator({
         ) : (
           <p className="text-sm text-red-600">{result.error}</p>
         )}
+
         <Link
           href={
             result.ok
@@ -165,7 +190,7 @@ export default function Calculator({
 
 function Row({ k, v }: { k: string; v: string }) {
   return (
-    <div className="flex justify-between">
+    <div className="flex justify-between gap-4">
       <dt className="text-neutral-600">{k}</dt>
       <dd className="font-medium">{v}</dd>
     </div>

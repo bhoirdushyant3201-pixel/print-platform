@@ -181,7 +181,8 @@ export default function DesignerCanvas({
     if (!el) return;
     const update = () => {
       const byW = (el.clientWidth - 24) / totalW;
-      const byH = (window.innerHeight * 0.72) / totalH;
+      // MOBILE FIX: 0.6 (was 0.72) leaves room for the controls on a phone
+      const byH = (window.innerHeight * 0.6) / totalH;
       setPpm(Math.max(1, Math.min(byW, byH, 8)));
     };
     update();
@@ -400,10 +401,17 @@ export default function DesignerCanvas({
   const stroke = 1 / ppm; // 1 screen pixel, in mm
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+    // MOBILE FIX 1: an explicit single column stops the Stage's fixed pixel width
+    // from stretching the grid on small screens.
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       {/* Canvas */}
-      <div>
-        <div ref={wrapRef} className="flex justify-center overflow-auto rounded-xl border border-neutral-200 bg-neutral-100 p-3">
+      {/* MOBILE FIX 2: min-w-0 lets this column shrink below its content width */}
+      <div className="min-w-0">
+        {/* MOBILE FIX 3: w-full keeps the measured width equal to the column width */}
+        <div
+          ref={wrapRef}
+          className="flex w-full justify-center overflow-auto rounded-xl border border-neutral-200 bg-neutral-100 p-3"
+        >
           <Stage
             width={totalW * ppm}
             height={totalH * ppm}
@@ -487,7 +495,8 @@ export default function DesignerCanvas({
       </div>
 
       {/* Panel */}
-      <aside className="space-y-5 rounded-xl border border-neutral-200 bg-white p-4">
+      {/* MOBILE FIX 4: min-w-0 so long inputs cannot widen the panel */}
+      <aside className="min-w-0 space-y-5 rounded-xl border border-neutral-200 bg-white p-4">
         <div>
           <h2 className="mb-2 text-sm font-semibold">Template fields</h2>
           <div className="space-y-3">

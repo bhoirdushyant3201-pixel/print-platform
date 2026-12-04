@@ -33,10 +33,11 @@ export default async function Header() {
                 Dashboard
               </Link>
               {role === "admin" && (
-                <Link href="/admin" className={link}>
-                  Admin
-                </Link>
-              )}
+  <>
+    <Link href="/admin" className={link}>Admin</Link>
+    <Link href="/admin/products" className={link}>Catalogue</Link>
+  </>
+)}
               <form action="/auth/signout" method="post">
                 <button type="submit" className={link}>
                   Sign out
