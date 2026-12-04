@@ -208,13 +208,34 @@ function renderArtworkObjectSvg(
     ? fitText(o.text || "", { w: ph.w, h: ph.h }, ph, o.fontFamily, measureTextEm)
     : layoutText(o.text || "", Math.max(1, o.w), Infinity, o.fontSize, 0, o.fontFamily, measureTextEm);
 
-  const fontSizePx = Math.max(4, toPx(layout.fontSize * PT_TO_MM));
+    const fontSizePx = Math.max(4, toPx(layout.fontSize * PT_TO_MM));
+  const lineHeightPx = fontSizePx * LINE_HEIGHT;
+
+  // Template fields are centred in their box in the designer
+  // (horizontal centre, vertical middle), so the print file must match.
+  if (ph) {
+    const blockH = layout.lines.length * lineHeightPx;
+    const startY = y + (h - blockH) / 2;
+    return layout.lines
+      .map((line, i) =>
+        renderTextPath({
+          text: line,
+          x: x + w / 2,
+          y: startY + fontSizePx * 0.88 + i * lineHeightPx,
+          fontSize: fontSizePx,
+          fill: safeColor(o.fill),
+          anchor: "middle",
+        })
+      )
+      .join("\n  ");
+  }
+
   return renderMultilineTextPaths({
     lines: layout.lines,
     x,
     y,
     fontSize: fontSizePx,
-    lineHeight: fontSizePx * LINE_HEIGHT,
+    lineHeight: lineHeightPx,
     fill: safeColor(o.fill),
     rotation: rot,
   });
