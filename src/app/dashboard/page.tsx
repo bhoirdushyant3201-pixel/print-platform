@@ -94,13 +94,13 @@ export default async function Dashboard() {
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">
           Welcome{profile?.full_name ? `, ${profile.full_name}` : ""}
         </h1>
-        <p className="mt-1 text-sm text-muted">
+        <p className="mt-1 break-all text-sm text-muted">
           {user.email} · role: {profile?.role ?? "customer"}
         </p>
       </FadeIn>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
-        <section className="rounded-lg border border-border bg-surface p-6">
+        <section className="min-w-0 rounded-lg border border-border bg-surface p-4 sm:p-6">
           <h2 className="font-display text-lg font-semibold">Active proofs</h2>
           {activeProofOrders.length === 0 ? (
             <p className="mt-2 text-sm text-muted">No proofs awaiting your review right now.</p>
@@ -111,9 +111,9 @@ export default async function Dashboard() {
                 return (
                   <li
                     key={o.id}
-                    className="flex items-center justify-between gap-3 rounded border border-orange-300 bg-orange-50/50 p-3 text-sm"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded border border-orange-300 bg-orange-50/50 p-3 text-sm"
                   >
-                    <div>
+                    <div className="min-w-0">
                       <p className="font-semibold">
                         {o.order_number} · Proof v{latest.version}
                       </p>
@@ -132,7 +132,7 @@ export default async function Dashboard() {
           )}
         </section>
 
-        <section className="rounded-lg border border-border bg-surface p-6">
+        <section className="min-w-0 rounded-lg border border-border bg-surface p-4 sm:p-6">
           <h2 className="font-display text-lg font-semibold">Saved designs</h2>
           {designs.length === 0 ? (
             <p className="mt-2 text-sm text-muted">
@@ -144,9 +144,9 @@ export default async function Dashboard() {
                 const tpl = d.templates;
                 const prod = tpl?.products;
                 return (
-                  <li key={d.id} className="flex items-center justify-between gap-3 py-2.5">
-                    <div>
-                      <p className="font-medium">
+                  <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="break-words font-medium">
                         {d.name}{" "}
                         {d.is_approved && (
                           <span className="ml-1 rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-900">
@@ -175,7 +175,7 @@ export default async function Dashboard() {
           )}
         </section>
 
-        <section className="rounded-lg border border-border bg-surface p-6 lg:col-span-2">
+        <section className="min-w-0 rounded-lg border border-border bg-surface p-4 sm:p-6 lg:col-span-2">
           <h2 className="font-display text-lg font-semibold">Order history &amp; receipts</h2>
           {orders.length === 0 ? (
             <p className="mt-2 text-sm text-muted">You haven&apos;t placed any orders yet.</p>
@@ -183,14 +183,13 @@ export default async function Dashboard() {
             <div className="mt-4 divide-y divide-border text-sm">
               {orders.map((o) => {
                 const latestProof = proofsByOrder.get(o.id)?.[0] ?? null;
-                // One-click reorder is offered for paid orders that have an item.
                 const canReorder = !!o.paid_at && !!o.order_items?.[0];
                 return (
                   <div
                     key={o.id}
                     className="flex flex-wrap items-center justify-between gap-3 py-3"
                   >
-                    <div>
+                    <div className="min-w-0">
                       <p className="font-semibold">
                         {o.order_number}{" "}
                         <span className="ml-1 rounded border border-border bg-background px-2 py-0.5 text-xs font-medium uppercase">
@@ -202,7 +201,7 @@ export default async function Dashboard() {
                           </span>
                         )}
                       </p>
-                      <p className="text-xs text-muted">
+                      <p className="break-words text-xs text-muted">
                         {new Date(o.created_at).toLocaleDateString("en-GB")} ·{" "}
                         {o.order_items
                           ?.map(
@@ -212,7 +211,7 @@ export default async function Dashboard() {
                           .join(", ")}
                       </p>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                       <span className="font-semibold">{formatMoney(o.currency, o.total)}</span>
                       {canReorder && <ReorderButton orderId={o.id} />}
                       <Link

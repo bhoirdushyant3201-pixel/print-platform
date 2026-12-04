@@ -26,3 +26,6 @@ body {
   background: var(--background);
   color: var(--foreground);
 }
+
+html, body { max-width: 100%; overflow-x: hidden; }
+img, svg, canvas, table { max-width: 100%; }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import DesignerLoader from "@/components/designer/DesignerLoader";
+import ArtworkUpload from "@/components/ArtworkUpload";
 import type { Placeholder, PrintArea, TemplateData } from "@/lib/designer";
 
 export default async function DesignerPage({
@@ -62,6 +63,9 @@ export default async function DesignerPage({
         defaultMaterial={defaultMaterial}
         template={template}
       />
+      <div className="max-w-xl">
+        <ArtworkUpload slug={slug} />
+      </div>
     </main>
   );
 }

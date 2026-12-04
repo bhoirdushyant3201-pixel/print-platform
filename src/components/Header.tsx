@@ -17,16 +17,16 @@ export default async function Header() {
 
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2 font-display text-lg font-bold tracking-tight">
           <span className="inline-block h-4 w-4 bg-accent" aria-hidden />
           PRINT/PLATFORM
         </Link>
 
-        <nav className="flex items-center gap-4">
+        <nav className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-sm">
           <Link href="/gallery" className={link}>
-  Gallery
-</Link>
+            Gallery
+          </Link>
           {user ? (
             <>
               <Link href="/dashboard" className={link}>
