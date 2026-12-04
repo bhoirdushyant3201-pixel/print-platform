@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { Placeholder } from "@/lib/designer";
+import type { PrintFileRow } from "@/lib/printFiles";
 import FadeIn from "@/components/FadeIn";
 import ProofAction from "./ProofAction";
+import PrintFilesAction from "./PrintFilesAction";
 
 type OrderItem = {
   id: string;
+  product_id: string;
   quantity: number;
   config: { name?: string; w?: number; h?: number; material?: string } | null;
 };
@@ -31,7 +35,7 @@ export default async function AdminPage() {
 
   const { data: orderRows } = await admin
     .from("orders")
-    .select("*, order_items(id, quantity, config)")
+    .select("*, order_items(id, product_id, quantity, config)")
     .order("created_at", { ascending: false })
     .limit(50);
 
@@ -40,13 +44,48 @@ export default async function AdminPage() {
 
   const proofsByOrder = new Map<string, ProofSummary[]>();
   const latestNoteByProof = new Map<string, ApprovalNote>();
+  const printFilesByOrder = new Map<string, PrintFileRow[]>();
+  const placeholdersByProduct = new Map<string, string[]>();
+
+  const { data: templateRows } = await admin
+    .from("templates")
+    .select("product_id, placeholders")
+    .eq("active", true);
+  for (const tpl of templateRows ?? []) {
+    if (!placeholdersByProduct.has(tpl.product_id)) {
+      const keys = ((tpl.placeholders ?? []) as Placeholder[]).map((p) => p.key);
+      placeholdersByProduct.set(tpl.product_id, keys);
+    }
+  }
 
   if (orderIds.length > 0) {
-    const { data: proofRows } = await admin
-      .from("proofs")
-      .select("id, order_id, version, status, created_at")
-      .in("order_id", orderIds)
-      .order("version", { ascending: false });
+    const [{ data: proofRows }, { data: printFileRows }] = await Promise.all([
+      admin
+        .from("proofs")
+        .select("id, order_id, version, status, created_at")
+        .in("order_id", orderIds)
+        .order("version", { ascending: false }),
+      admin
+        .from("print_files")
+        .select("*")
+        .in("order_id", orderIds)
+        .order("created_at", { ascending: false }),
+    ]);
+
+    const rawPrintFiles = (printFileRows ?? []) as PrintFileRow[];
+    const signedPrintFiles = await Promise.all(
+      rawPrintFiles.map(async (f) => {
+        const { data: signed } = await admin.storage
+          .from("print-files")
+          .createSignedUrl(f.storage_path, 3600, { download: f.file_name });
+        return { ...f, signedUrl: signed?.signedUrl ?? null };
+      })
+    );
+    for (const pf of signedPrintFiles) {
+      const arr = printFilesByOrder.get(pf.order_id) ?? [];
+      arr.push(pf);
+      printFilesByOrder.set(pf.order_id, arr);
+    }
 
     const proofs = (proofRows ?? []) as ProofSummary[];
     for (const p of proofs) {
@@ -129,62 +168,76 @@ export default async function AdminPage() {
                 Boolean(order.paid_at) &&
                 order.status !== "completed" &&
                 order.status !== "production";
+              const orderPrintFiles = printFilesByOrder.get(order.id) ?? [];
+              const placeholderKeys = items[0]?.product_id
+                ? (placeholdersByProduct.get(items[0].product_id) ?? [])
+                : [];
 
               return (
-                <div key={order.id} className="flex flex-col gap-3 py-4 md:flex-row md:items-center md:justify-between">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link href={`/orders/${order.id}`} className="font-mono text-sm font-bold hover:text-accent">
-                        {order.order_number}
-                      </Link>
-                      <span className="rounded border border-border bg-background px-2 py-0.5 text-xs font-medium uppercase">
-                        {order.status}
-                      </span>
-                      <span
-                        className={`rounded px-2 py-0.5 text-xs font-medium ${
-                          unlocked
-                            ? "bg-green-100 text-green-900"
-                            : "bg-neutral-100 text-neutral-700"
-                        }`}
-                      >
-                        {unlocked
-                          ? `Print files unlocked (v${approvedProof?.version})`
-                          : "Print files locked"}
-                      </span>
-                      {!order.paid_at && (
-                        <span className="text-xs text-amber-700">Unpaid</span>
+                <div key={order.id} className="space-y-3 py-4">
+                  <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link href={`/orders/${order.id}`} className="font-mono text-sm font-bold hover:text-accent">
+                          {order.order_number}
+                        </Link>
+                        <span className="rounded border border-border bg-background px-2 py-0.5 text-xs font-medium uppercase">
+                          {order.status}
+                        </span>
+                        <span
+                          className={`rounded px-2 py-0.5 text-xs font-medium ${
+                            unlocked
+                              ? "bg-green-100 text-green-900"
+                              : "bg-neutral-100 text-neutral-700"
+                          }`}
+                        >
+                          {unlocked
+                            ? `Print files unlocked (v${approvedProof?.version})`
+                            : "Print files locked"}
+                        </span>
+                        {!order.paid_at && (
+                          <span className="text-xs text-amber-700">Unpaid</span>
+                        )}
+                      </div>
+
+                      <p className="text-sm text-muted">
+                        {order.customer_email ?? "No email"} · {gbp.format(Number(order.total))} ·{" "}
+                        {items
+                          .map(
+                            (it) =>
+                              `${it.config?.name ?? "Item"} (${it.config?.w}x${it.config?.h} mm, ${it.config?.material}, qty ${it.quantity})`
+                          )
+                          .join("; ")}
+                      </p>
+
+                      {latestProof && (
+                        <p className="text-xs text-muted">
+                          Latest proof: <strong>v{latestProof.version}</strong> ({latestProof.status.replace("_", " ")})
+                          {latestNote?.comment ? ` — "${latestNote.comment}"` : ""}
+                        </p>
                       )}
                     </div>
 
-                    <p className="text-sm text-muted">
-                      {order.customer_email ?? "No email"} · {gbp.format(Number(order.total))} ·{" "}
-                      {items
-                        .map(
-                          (it) =>
-                            `${it.config?.name ?? "Item"} (${it.config?.w}x${it.config?.h} mm, ${it.config?.material}, qty ${it.quantity})`
-                        )
-                        .join("; ")}
-                    </p>
-
-                    {latestProof && (
-                      <p className="text-xs text-muted">
-                        Latest proof: <strong>v{latestProof.version}</strong> ({latestProof.status.replace("_", " ")})
-                        {latestNote?.comment ? ` — "${latestNote.comment}"` : ""}
-                      </p>
-                    )}
+                    <div className="flex flex-wrap items-center gap-3">
+                      {canIssueProof && (
+                        <ProofAction orderId={order.id} nextVersion={nextVersion} />
+                      )}
+                      <Link
+                        href={`/orders/${order.id}`}
+                        className="text-xs font-medium text-accent hover:underline"
+                      >
+                        Inspect →
+                      </Link>
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3">
-                    {canIssueProof && (
-                      <ProofAction orderId={order.id} nextVersion={nextVersion} />
-                    )}
-                    <Link
-                      href={`/orders/${order.id}`}
-                      className="text-xs font-medium text-accent hover:underline"
-                    >
-                      Inspect →
-                    </Link>
-                  </div>
+                  {unlocked && (
+                    <PrintFilesAction
+                      orderId={order.id}
+                      files={orderPrintFiles}
+                      placeholderKeys={placeholderKeys}
+                    />
+                  )}
                 </div>
               );
             })}

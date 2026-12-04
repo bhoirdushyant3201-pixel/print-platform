@@ -12,6 +12,12 @@ function getFont(): Font {
   return cachedFont;
 }
 
+/** Measures text width in em (at fontSize = 1) using the embedded TTF font. */
+export function measureTextEm(line: string): number {
+  if (!line) return 0;
+  return getFont().getAdvanceWidth(line, 1);
+}
+
 export function renderTextPath(opts: {
   text: string;
   x: number;

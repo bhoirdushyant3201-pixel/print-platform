@@ -14,11 +14,18 @@ export default async function DesignerPage({
 
   const { data: product } = await supabase
     .from("products")
-    .select("id, slug, name")
+    .select("id, slug, name, product_pricing(material_multipliers)")
     .eq("slug", slug)
     .eq("active", true)
     .maybeSingle();
   if (!product) notFound();
+
+  const pricingRaw = product.product_pricing as
+    | { material_multipliers?: Record<string, number> }
+    | Array<{ material_multipliers?: Record<string, number> }>
+    | null;
+  const pricingRow = Array.isArray(pricingRaw) ? pricingRaw[0] : pricingRaw;
+  const defaultMaterial = Object.keys(pricingRow?.material_multipliers ?? {})[0] ?? "standard";
 
   const { data: row } = await supabase
     .from("templates")
@@ -49,7 +56,12 @@ export default async function DesignerPage({
       <h1 className="mt-3 mb-6 text-3xl font-semibold tracking-tight">
         Design your {product.name.toLowerCase()}
       </h1>
-      <DesignerLoader productName={product.name} template={template} />
+      <DesignerLoader
+        productName={product.name}
+        productSlug={product.slug}
+        defaultMaterial={defaultMaterial}
+        template={template}
+      />
     </main>
   );
 }

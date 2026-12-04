@@ -9,6 +9,11 @@ const DesignerCanvas = dynamic(() => import("./DesignerCanvas"), {
   loading: () => <p className="text-sm text-neutral-500">Loading designer…</p>,
 });
 
-export default function DesignerLoader(props: { productName: string; template: TemplateData }) {
+export default function DesignerLoader(props: {
+  productName: string;
+  productSlug: string;
+  defaultMaterial: string;
+  template: TemplateData;
+}) {
   return <DesignerCanvas {...props} />;
 }

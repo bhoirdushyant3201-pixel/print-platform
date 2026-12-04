@@ -105,7 +105,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Could not create order item" }, { status: 500 });
   }
 
-  const site = process.env.NEXT_PUBLIC_SITE_URL!;
+  const site = new URL(req.url).origin || process.env.NEXT_PUBLIC_SITE_URL!;
   const discountNote = price.discountPct ? `, ${price.discountPct}% volume discount` : "";
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
@@ -124,7 +124,7 @@ export async function POST(req: Request) {
       },
     ],
     metadata: { order_id: order.id },
-    success_url: `${site}/orders/${order.id}?paid=1`,
+    success_url: `${site}/orders/${order.id}?paid=1&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${site}/products/${product.slug}`,
   });
 

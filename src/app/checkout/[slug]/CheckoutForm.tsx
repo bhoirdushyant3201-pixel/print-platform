@@ -42,7 +42,8 @@ export default function CheckoutForm() {
   return (
     <form onSubmit={onSubmit} className="mt-4 space-y-3">
       <p className="text-sm opacity-70">
-        {sp.get("w")}x{sp.get("h")} mm, {sp.get("material")}, qty {sp.get("qty")}. The final price is confirmed on the server.
+        {sp.get("w")}x{sp.get("h")} mm, {sp.get("material")}, qty {sp.get("qty")}
+        {sp.get("design") ? " · Custom artwork attached" : ""}. The final price is confirmed on the server.
       </p>
       <input name="name" placeholder="Full name" required className={input} />
       <input name="line1" placeholder="Address" required className={input} />

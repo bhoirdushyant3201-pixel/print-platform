@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import type Konva from "konva";
 import { Image as KonvaImage, Layer, Rect, Stage, Text, Transformer } from "react-konva";
 import {
@@ -129,11 +131,16 @@ function ImageNode({
 // ---------- editor ----------
 export default function DesignerCanvas({
   productName,
+  productSlug,
+  defaultMaterial,
   template,
 }: {
   productName: string;
+  productSlug: string;
+  defaultMaterial: string;
   template: TemplateData;
 }) {
+  const sp = useSearchParams();
   const { id: templateId, widthMm: W, heightMm: H, bleedMm: B, printArea: pa, placeholders } = template;
 
   const [objects, setObjects] = useState<DesignObject[]>(() =>
@@ -604,6 +611,20 @@ export default function DesignerCanvas({
           <button type="button" className={primary} disabled={saving || issues.length > 0} onClick={save}>
             {saving ? "Saving…" : designId ? "Save changes" : "Save design"}
           </button>
+          {designId && (
+            <Link
+              href={`/checkout/${productSlug}?${new URLSearchParams({
+                w: sp.get("w") || String(W),
+                h: sp.get("h") || String(H),
+                material: sp.get("material") || defaultMaterial,
+                qty: sp.get("qty") || "1",
+                design: designId,
+              }).toString()}`}
+              className="block w-full rounded-lg bg-neutral-900 px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-neutral-800"
+            >
+              Continue to checkout →
+            </Link>
+          )}
           {message && (
             <p className={`text-sm ${message.ok ? "text-green-700" : "text-red-600"}`} role="status">
               {message.text}

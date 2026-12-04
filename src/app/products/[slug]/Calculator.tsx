@@ -140,7 +140,11 @@ export default function Calculator({
           <p className="text-sm text-red-600">{result.error}</p>
         )}
         <Link
-          href={designerHref}
+          href={
+            result.ok
+              ? `${designerHref}?${new URLSearchParams({ w, h, material, qty }).toString()}`
+              : designerHref
+          }
           className="mt-6 block w-full rounded-md bg-orange-600 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-orange-700"
         >
           Design &amp; order

@@ -34,3 +34,8 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Print-File & CSV Merge Engine
+
+- **Runtime & font consistency**: Print-file generation (`/api/admin/orders/[id]/print-files`) runs in the Node.js runtime (`export const runtime = "nodejs"`) using `src/lib/fonts/Geist-Regular.ttf` converted to SVG glyph paths via `opentype.js`, rasterised at 300 DPI with `sharp`, and placed into full-bleed PDFs via `pdf-lib`.
+- **Vercel timeout guard**: CSV merge runs are capped at **300 rows per batch** (`MAX_CSV_ROWS = 300`) and processed in concurrent chunks of 8 so serverless runs stay within Vercel execution limits. Larger datasets should be split into multiple CSV batches.
