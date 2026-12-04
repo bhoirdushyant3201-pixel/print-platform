@@ -24,6 +24,9 @@ export default async function Header() {
         </Link>
 
         <nav className="flex items-center gap-4">
+          <Link href="/gallery" className={link}>
+  Gallery
+</Link>
           {user ? (
             <>
               <Link href="/dashboard" className={link}>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import FadeIn from "@/components/FadeIn";
+import ReorderButton from "@/components/ReorderButton";
 
 type OrderItemSummary = {
   quantity: number;
@@ -39,23 +40,6 @@ type SavedDesign = {
     products: { slug: string; name: string } | null;
   } | null;
 };
-
-// Builds the pre-filled checkout link used by "Reorder". The checkout page and
-// the /api/checkout route re-price everything at today's prices.
-function reorderHref(o: OrderSummary): string | null {
-  const it = o.order_items?.[0];
-  const c = it?.config;
-  if (!it || !c?.slug || !c.w || !c.h || !c.material) return null;
-  const params = new URLSearchParams({
-    w: String(c.w),
-    h: String(c.h),
-    material: c.material,
-    qty: String(it.quantity),
-  });
-  if (it.design_id) params.set("design", it.design_id);
-  params.set("reorder", o.id);
-  return `/checkout/${c.slug}?${params.toString()}`;
-}
 
 export default async function Dashboard() {
   const { supabase, user, profile } = await requireUser("/dashboard");
@@ -199,7 +183,8 @@ export default async function Dashboard() {
             <div className="mt-4 divide-y divide-border text-sm">
               {orders.map((o) => {
                 const latestProof = proofsByOrder.get(o.id)?.[0] ?? null;
-                const again = o.paid_at ? reorderHref(o) : null;
+                // One-click reorder is offered for paid orders that have an item.
+                const canReorder = !!o.paid_at && !!o.order_items?.[0];
                 return (
                   <div
                     key={o.id}
@@ -229,14 +214,7 @@ export default async function Dashboard() {
                     </div>
                     <div className="flex items-center gap-4">
                       <span className="font-semibold">{formatMoney(o.currency, o.total)}</span>
-                      {again && (
-                        <Link
-                          href={again}
-                          className="rounded border border-border bg-background px-3 py-1 text-xs font-semibold hover:bg-surface"
-                        >
-                          Reorder
-                        </Link>
-                      )}
+                      {canReorder && <ReorderButton orderId={o.id} />}
                       <Link
                         href={`/orders/${o.id}`}
                         className="text-xs font-medium text-accent hover:underline"
