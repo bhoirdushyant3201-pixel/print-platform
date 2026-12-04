@@ -3,6 +3,12 @@ import { requireUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import FadeIn from "@/components/FadeIn";
 
+type OrderItemSummary = {
+  quantity: number;
+  design_id: string | null;
+  config: { name?: string; slug?: string; w?: number; h?: number; material?: string } | null;
+};
+
 type OrderSummary = {
   id: string;
   order_number: string;
@@ -11,10 +17,7 @@ type OrderSummary = {
   total: number | string;
   paid_at: string | null;
   created_at: string;
-  order_items: Array<{
-    quantity: number;
-    config: { name?: string; w?: number; h?: number; material?: string } | null;
-  }>;
+  order_items: OrderItemSummary[];
 };
 
 type ProofMini = {
@@ -30,9 +33,29 @@ type SavedDesign = {
   is_approved: boolean;
   created_at: string;
   templates: {
+    name: string;
+    width_mm: number | string;
+    height_mm: number | string;
     products: { slug: string; name: string } | null;
   } | null;
 };
+
+// Builds the pre-filled checkout link used by "Reorder". The checkout page and
+// the /api/checkout route re-price everything at today's prices.
+function reorderHref(o: OrderSummary): string | null {
+  const it = o.order_items?.[0];
+  const c = it?.config;
+  if (!it || !c?.slug || !c.w || !c.h || !c.material) return null;
+  const params = new URLSearchParams({
+    w: String(c.w),
+    h: String(c.h),
+    material: c.material,
+    qty: String(it.quantity),
+  });
+  if (it.design_id) params.set("design", it.design_id);
+  params.set("reorder", o.id);
+  return `/checkout/${c.slug}?${params.toString()}`;
+}
 
 export default async function Dashboard() {
   const { supabase, user, profile } = await requireUser("/dashboard");
@@ -40,12 +63,14 @@ export default async function Dashboard() {
   const [{ data: orderRows }, { data: designRows }] = await Promise.all([
     supabase
       .from("orders")
-      .select("id, order_number, status, currency, total, paid_at, created_at, order_items(quantity, config)")
+      .select(
+        "id, order_number, status, currency, total, paid_at, created_at, order_items(quantity, design_id, config)"
+      )
       .eq("user_id", user.id)
       .order("created_at", { ascending: false }),
     supabase
       .from("designs")
-      .select("id, name, is_approved, created_at, templates(products(slug, name))")
+      .select("id, name, is_approved, created_at, templates(name, width_mm, height_mm, products(slug, name))")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false }),
   ]);
@@ -132,7 +157,8 @@ export default async function Dashboard() {
           ) : (
             <ul className="mt-4 divide-y divide-border text-sm">
               {designs.map((d) => {
-                const prod = d.templates?.products;
+                const tpl = d.templates;
+                const prod = tpl?.products;
                 return (
                   <li key={d.id} className="flex items-center justify-between gap-3 py-2.5">
                     <div>
@@ -145,7 +171,8 @@ export default async function Dashboard() {
                         )}
                       </p>
                       <p className="text-xs text-muted">
-                        {prod?.name ?? "Custom product"} ·{" "}
+                        {prod?.name ?? "Custom product"}
+                        {tpl ? ` · ${tpl.name} · ${Number(tpl.width_mm)}×${Number(tpl.height_mm)} mm` : ""} ·{" "}
                         {new Date(d.created_at).toLocaleDateString("en-GB")}
                       </p>
                     </div>
@@ -172,6 +199,7 @@ export default async function Dashboard() {
             <div className="mt-4 divide-y divide-border text-sm">
               {orders.map((o) => {
                 const latestProof = proofsByOrder.get(o.id)?.[0] ?? null;
+                const again = o.paid_at ? reorderHref(o) : null;
                 return (
                   <div
                     key={o.id}
@@ -201,6 +229,14 @@ export default async function Dashboard() {
                     </div>
                     <div className="flex items-center gap-4">
                       <span className="font-semibold">{formatMoney(o.currency, o.total)}</span>
+                      {again && (
+                        <Link
+                          href={again}
+                          className="rounded border border-border bg-background px-3 py-1 text-xs font-semibold hover:bg-surface"
+                        >
+                          Reorder
+                        </Link>
+                      )}
                       <Link
                         href={`/orders/${o.id}`}
                         className="text-xs font-medium text-accent hover:underline"
