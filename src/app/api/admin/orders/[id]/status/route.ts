@@ -1,9 +1,10 @@
-// POST (or PATCH) /api/admin/orders/[id]/status
+// Save as: src/app/api/admin/orders/[id]/status/route.ts
 // Admin-only. Moves an order one step along the pipeline:
 //   order -> artwork -> proof -> production -> completed
 // Optional JSON body { "to": "<status>" } can name the target; it must still be a valid step.
 // The orders_status_log trigger writes the order_status_history row.
 import { NextResponse } from "next/server";
+import { Resend } from "resend";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -16,6 +17,22 @@ const NEXT: Record<string, string> = {
   proof: "production",
   production: "completed",
 };
+
+// A failed email is logged but never undoes the status change.
+async function sendCompletionEmail(to: string, orderNumber: string) {
+  try {
+    const resend = new Resend(process.env.RESEND_API_KEY);
+    const { error } = await resend.emails.send({
+      from: "Print Platform <onboarding@resend.dev>",
+      to,
+      subject: `Order ${orderNumber} completed`,
+      html: `<p>Your order <strong>${orderNumber}</strong> is complete.</p><p>You can view or reorder it from your dashboard.</p>`,
+    });
+    if (error) console.error("email failed:", error.message);
+  } catch (e) {
+    console.error("email failed:", (e as Error).message);
+  }
+}
 
 async function handle(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -34,7 +51,11 @@ async function handle(req: Request, ctx: { params: Promise<{ id: string }> }) {
 
   // 2. Load the order.
   const admin = createAdminClient();
-  const { data: order } = await admin.from("orders").select("id, status, paid_at").eq("id", id).single();
+  const { data: order } = await admin
+    .from("orders")
+    .select("id, status, paid_at, order_number, customer_email")
+    .eq("id", id)
+    .single();
   if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
 
   const next = NEXT[order.status as string];
@@ -67,6 +88,11 @@ async function handle(req: Request, ctx: { params: Promise<{ id: string }> }) {
   if (error) {
     console.error("status update failed:", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  // 5. Completion alert.
+  if (next === "completed" && order.customer_email) {
+    await sendCompletionEmail(order.customer_email, order.order_number);
   }
 
   return NextResponse.json({ ok: true, status: next });
